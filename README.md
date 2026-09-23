@@ -4,6 +4,13 @@ A weather card for the desktop: a sky that turns with the real sun and a
 seven-day forecast one click away. Rebuild of the macOS original, which was
 lost with the returned Mac — this time for **Linux and Windows**.
 
+> This repository also carries the GitHub Pages site that served support and the
+> privacy policy for the original **macOS** app: `_config.yml`, `index.md` and
+> `privacy.md`. That app no longer exists and its source was lost; the pages are
+> kept because the privacy policy URL was published. The old support README is
+> preserved at `docs/site/mac-support-README.md` — `index.md` links to its
+> `#support` anchor, which now lives there rather than in this file.
+
 Design reference: <https://www.inspora.design/posts/4-3> (Weather Widget, @raul_dronca).
 The reference is a 20-second video; stills of every state are in `docs/reference/`.
 
