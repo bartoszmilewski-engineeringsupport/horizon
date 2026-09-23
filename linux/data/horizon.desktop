@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Horizon
+GenericName=Weather Card
+Comment=A weather card for the desktop: a sky that turns with the real sun
+Exec=/usr/bin/python3 /home/bartosz/GoogleDrive/claude-vault/projects/horizon/linux/horizon.py
+Icon=horizon
+Terminal=false
+Categories=Utility;
+Keywords=weather;forecast;temperature;widget;
+StartupNotify=false

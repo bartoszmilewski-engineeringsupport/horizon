@@ -1,0 +1,202 @@
+/* Horizon - GTK4 stylesheet. Geometry and palette come from
+   shared/design-tokens.json; this file only styles what CSS owns. */
+
+/* Strip every trace of client-side decoration. An undecorated GTK4 window still
+   has a 'decoration' node - it paints the border, the shadow and the rounded
+   corner marks - and Adwaita fills .background behind the content. All of it
+   has to go or it frames the card. Loaded at PRIORITY_USER so these win. */
+window.horizon,
+window.horizon.csd,
+window.horizon.solid-csd,
+window.horizon.background,
+window.horizon > widget,
+window.horizon > * {
+  background: none;
+  background-color: transparent;
+  background-image: none;
+  border: none;
+  border-width: 0;
+  box-shadow: none;
+  outline: none;
+}
+
+window.horizon decoration,
+window.horizon > decoration,
+window.horizon decoration-overlay,
+window.horizon > decoration-overlay {
+  background: none;
+  background-color: transparent;
+  background-image: none;
+  border: none;
+  border-width: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.card {
+  background: #F7F8FA;
+  border-radius: 24px;
+  box-shadow: none;
+}
+
+.city {
+  font-size: 13px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.date {
+  font-size: 11px;
+  color: #6B7280;
+}
+
+.temp {
+  font-size: 38px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.condition {
+  font-size: 13px;
+  color: #111827;
+}
+
+.wicon {
+  color: #111827;
+}
+
+/* segmented °F / °C pill */
+.units {
+  background: rgba(17, 24, 39, 0.06);
+  border-radius: 999px;
+  padding: 2px;
+}
+
+.units toggle,
+.units button {
+  font-size: 10px;
+  font-weight: 500;
+  color: #6B7280;
+  border-radius: 999px;
+  min-height: 18px;
+  min-width: 22px;
+  padding: 1px 6px;
+  box-shadow: none;
+  background: transparent;
+  border: none;
+}
+
+.units toggle:checked,
+.units button:checked {
+  background: #FFFFFF;
+  color: #111827;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.12);
+}
+
+/* day strip */
+.daystrip {
+  /* symmetric: with padding only on the bottom the selected pill sat flush
+     against the row above it */
+  padding: 6px 10px;
+}
+
+.day {
+  font-size: 11px;
+  color: #9CA3AF;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 10px;
+  padding: 4px 8px;
+  min-height: 0;
+}
+
+.day:hover {
+  color: #4B5563;
+}
+
+.day:checked {
+  background: #FFFFFF;
+  color: #111827;
+  font-weight: 500;
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.14);
+}
+
+.daystrip scrollbar {
+  opacity: 0;
+  min-height: 0;
+}
+
+/* 7-day face */
+.week {
+  /* transparent: the card paints the background, so the panel cannot clip the
+     card's rounded bottom corners */
+  background: transparent;
+  border-top: 1px solid rgba(17, 24, 39, 0.07);
+  margin-top: 2px;
+  padding-top: 8px;
+}
+
+.weekhead {
+  font-size: 10px;
+  font-weight: 600;
+  color: #9CA3AF;
+}
+
+.weekrow {
+  padding: 5px 2px;
+  border-bottom: 1px solid rgba(17, 24, 39, 0.05);
+}
+
+.weekday {
+  color: #4B5563;
+}
+
+.weekhigh {
+  color: #111827;
+  font-weight: 600;
+  min-width: 26px;
+}
+
+.weeklow {
+  color: #9CA3AF;
+  min-width: 26px;
+}
+
+.backbtn {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: #6B7280;
+  min-height: 22px;
+  min-width: 22px;
+  padding: 2px;
+}
+
+.backbtn:hover {
+  background: rgba(17, 24, 39, 0.06);
+  border-radius: 8px;
+}
+
+/* expanded detail */
+.statlabel {
+  font-size: 9px;
+}
+
+.statvalue {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rainpct {
+  font-size: 10px;
+}
+
+.sunrow {
+  opacity: 0.9;
+}

@@ -1,0 +1,26 @@
+# Python (the Linux port)
+__pycache__/
+*.pyc
+
+# .NET (the Windows port). Normally bin/ and obj/ sit beside the project;
+# here they are redirected to %LOCALAPPDATA%\Horizon\build by
+# windows/Directory.Build.props, because Google Drive refuses the
+# memory-mapped write the SDK uses to stamp the icon into the exe.
+bin/
+obj/
+out/
+dist/
+.vs/
+*.user
+*.suo
+TestResults/
+
+# docs/previews/ IS committed: rendered stills of every state, from both
+# ports, are how the two are checked for drift and how anyone looking at the
+# repo sees what it makes. Regenerate with linux/tools/render_preview.py or
+# Horizon.exe --render-previews.
+
+# OS litter
+.DS_Store
+Thumbs.db
+desktop.ini

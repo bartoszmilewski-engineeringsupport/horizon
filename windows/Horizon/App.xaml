@@ -1,0 +1,8 @@
+<Application x:Class="Horizon.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnExplicitShutdown">
+    <!-- Everything the card draws comes from shared/design-tokens.json at
+         runtime, so there is deliberately no palette in here to drift from it. -->
+    <Application.Resources />
+</Application>

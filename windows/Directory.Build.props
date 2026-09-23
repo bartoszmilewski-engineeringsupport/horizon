@@ -1,0 +1,24 @@
+<Project>
+
+  <!--
+    The repository lives in a Google Drive folder, and the virtual filesystem
+    there refuses the memory-mapped write the SDK uses to stamp the icon into
+    Horizon.exe:
+
+        error MSB4018: System.IO.IOException: The requested operation cannot be
+        performed on a file with a user-mapped section open.
+
+    So bin/ and obj/ go to a real local disk instead. Nothing about the app
+    depends on this - it only moves where the build lands - and it keeps the
+    build output out of the sync queue as a bonus. Override HorizonBuildRoot on
+    the command line to put it somewhere else:
+
+        dotnet build -p:HorizonBuildRoot=C:\build\horizon\
+  -->
+  <PropertyGroup>
+    <HorizonBuildRoot Condition="'$(HorizonBuildRoot)' == ''">$(LOCALAPPDATA)\Horizon\build\</HorizonBuildRoot>
+    <BaseOutputPath>$(HorizonBuildRoot)bin\$(MSBuildProjectName)\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(HorizonBuildRoot)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+
+</Project>

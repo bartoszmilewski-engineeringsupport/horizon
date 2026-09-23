@@ -1,0 +1,131 @@
+{
+  "_comment": "Single source of truth for Horizon's look. The GTK4/Linux app loads this at runtime; the Windows/WPF port should deserialize the same file so both stay identical.",
+  "card": {
+    "width": 260,
+    "height": 286,
+    "radius": 24,
+    "background": "#F7F8FA",
+    "shadowColor": "transparent",
+    "shadowBlur": 18,
+    "shadowOffsetY": 6,
+    "shadowMargin": 16
+  },
+  "layout": {
+    "skyHeight": 232,
+    "dayStripHeight": 54,
+    "glassLine": 150,
+    "domeRadius": 78,
+    "domeCenterY": 140,
+    "padding": 18,
+    "weekRowHeight": 30
+  },
+  "glass": {
+    "fill": "rgba(255,255,255,0.55)",
+    "topHighlight": "rgba(255,255,255,0.72)",
+    "blurSigma": 26
+  },
+  "type": {
+    "citySize": 13,
+    "cityWeight": 600,
+    "dateSize": 11,
+    "dateColor": "#6B7280",
+    "tempSize": 38,
+    "tempWeight": 600,
+    "conditionSize": 13,
+    "daySize": 11,
+    "ink": "#111827"
+  },
+  "conditions": {
+    "sunny": {
+      "label": "Sunny",
+      "icon": "weather-clear-symbolic",
+      "domeTop": "#FBBF6A",
+      "domeBottom": "#E8631B",
+      "skyTint": "#FFF7F0"
+    },
+    "partly": {
+      "label": "Partly cloudy",
+      "icon": "weather-few-clouds-symbolic",
+      "domeTop": "#D9A273",
+      "domeBottom": "#8A4B32",
+      "skyTint": "#FBF5F1"
+    },
+    "cloudy": {
+      "label": "Cloudy",
+      "icon": "weather-overcast-symbolic",
+      "domeTop": "#B6BBC3",
+      "domeBottom": "#6B7280",
+      "skyTint": "#F3F5F7"
+    },
+    "rain": {
+      "label": "Rain",
+      "icon": "weather-showers-symbolic",
+      "domeTop": "#A3B0BE",
+      "domeBottom": "#5B6B7C",
+      "skyTint": "#F1F4F7"
+    },
+    "snow": {
+      "label": "Snow",
+      "icon": "weather-snow-symbolic",
+      "domeTop": "#D8E2EC",
+      "domeBottom": "#8FA3B8",
+      "skyTint": "#F4F7FA"
+    },
+    "storm": {
+      "label": "Thunderstorm",
+      "icon": "weather-storm-symbolic",
+      "domeTop": "#8E93A8",
+      "domeBottom": "#454B63",
+      "skyTint": "#F0F1F5"
+    },
+    "fog": {
+      "label": "Fog",
+      "icon": "weather-fog-symbolic",
+      "domeTop": "#C4C8CC",
+      "domeBottom": "#8B9096",
+      "skyTint": "#F4F5F6"
+    }
+  },
+  "animation": {
+    "transitionMs": 450,
+    "riseMs": 900,
+    "easing": "easeOutCubic",
+    "expandMs": 420
+  },
+  "themes": {
+    "light": {
+      "cardBackground": "#F7F8FA",
+      "skyTop": "#FFFFFF",
+      "ink": "#111827",
+      "muted": "#6B7280",
+      "faint": "#9CA3AF",
+      "glassFill": "rgba(255,255,255,0.55)",
+      "glassHighlight": "rgba(255,255,255,0.72)",
+      "pill": "#FFFFFF",
+      "track": "rgba(17,24,39,0.06)",
+      "rowLine": "rgba(17,24,39,0.07)",
+      "pillShadow": "rgba(17,24,39,0.14)",
+      "shadow": "rgba(17, 24, 39, 0.22)"
+    },
+    "dark": {
+      "cardBackground": "#15181D",
+      "skyTop": "#1C2028",
+      "ink": "#F3F4F6",
+      "muted": "#9CA3AF",
+      "faint": "#6B7280",
+      "glassFill": "rgba(18,21,27,0.55)",
+      "glassHighlight": "rgba(255,255,255,0.12)",
+      "pill": "rgba(255,255,255,0.13)",
+      "track": "rgba(255,255,255,0.07)",
+      "rowLine": "rgba(255,255,255,0.07)",
+      "pillShadow": "rgba(0,0,0,0.35)",
+      "shadow": "rgba(0, 0, 0, 0.50)"
+    }
+  },
+  "appearance": {
+    "opacity": 1.0,
+    "blurMin": 0,
+    "blurMax": 44,
+    "opacityMin": 0.45
+  }
+}
