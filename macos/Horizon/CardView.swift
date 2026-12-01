@@ -9,6 +9,8 @@ struct CardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let tokens = Tokens.shared
+    @State private var stripOffset = 0
+
     private var dark: Bool { scheme == .dark }
     private var palette: Tokens.Palette { tokens.palette(dark: dark) }
 
@@ -190,33 +192,81 @@ struct CardView: View {
 
     // MARK: Day strip
 
+    /// Four days spread edge to edge: the first pill starts on the card's left
+    /// margin and the last ends on its right margin, the same edges as the city
+    /// and the weather glyph above, with equal gaps between. Choosing the first
+    /// or last visible day slides the window one day, so every day can be
+    /// reached by clicking. Five do not fit: at the token font size five
+    /// labels and their pills need about 270 points of the 224 between margins.
+    private static let visibleDays = 4
+
     private var dayStrip: some View {
-        ScrollViewReader { scroller in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(Array((model.forecast?.days ?? []).enumerated()), id: \.offset) { index, day in
-                        Button {
-                            model.selectedDay = index
-                        } label: {
-                            Text(pillLabel(day.date))
-                                .font(.system(size: tokens.daySize, weight: index == model.selectedDay ? .semibold : .regular))
-                                .foregroundStyle(index == model.selectedDay ? Color.accentColor : palette.muted.color)
-                                .padding(.horizontal, 9)
-                                .frame(height: 24)
-                                .background(Capsule().fill(index == model.selectedDay
-                                                           ? Color.accentColor.opacity(0.14) : .clear))
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .id(index)
-                    }
-                }
-                .padding(.horizontal, tokens.padding - 6)
-            }
-            .onChange(of: model.selectedDay) { _, day in
-                withAnimation { scroller.scrollTo(day, anchor: .center) }
+        let days = model.forecast?.days ?? []
+        let start = stripStart(count: days.count)
+        let window = Array(days.enumerated()).dropFirst(start).prefix(Self.visibleDays)
+        return HStack(spacing: 0) {
+            ForEach(Array(window.enumerated()), id: \.element.offset) { position, item in
+                if position > 0 { Spacer(minLength: 2) }
+                dayPill(index: item.offset, day: item.element)
             }
         }
+        .frame(width: tokens.cardWidth - tokens.padding * 2)
+        .frame(maxWidth: .infinity)
+        .animation(reduceMotion ? nil : .easeOut(duration: tokens.transitionMs / 1000), value: start)
+        .gesture(DragGesture(minimumDistance: 12).onEnded { drag in
+            // A swipe shows the other end of the week.
+            guard days.count > Self.visibleDays else { return }
+            if drag.translation.width < -20 { stripOffset = days.count - Self.visibleDays }
+            if drag.translation.width > 20 { stripOffset = 0 }
+        })
+        .onChange(of: model.selectedDay) { _, day in
+            let count = days.count
+            guard count > Self.visibleDays else { return }
+            let current = stripStart(count: count)
+            if day <= current { stripOffset = max(day - 1, 0) }
+            if day >= current + Self.visibleDays - 1 {
+                stripOffset = min(day - Self.visibleDays + 2, count - Self.visibleDays)
+            }
+        }
+    }
+
+    private func dayPill(index: Int, day: Day) -> some View {
+        let selected = index == model.selectedDay
+        return Button {
+            model.selectedDay = index
+        } label: {
+            Text(pillLabel(day.date))
+                .font(.system(size: tokens.daySize, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color.accentColor : palette.muted.color)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 7)
+                .frame(height: 24)
+                .background(Capsule().fill(selected ? Color.accentColor.opacity(0.14) : .clear))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibleDay(day.date))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// The first day shown: where the strip was slid to, moved if need be so
+    /// the selected day is always in view.
+    private func stripStart(count: Int) -> Int {
+        let last = max(count - Self.visibleDays, 0)
+        var start = min(max(stripOffset, 0), last)
+        let selected = model.selectedDay
+        if selected < start { start = selected }
+        if selected >= start + Self.visibleDays { start = selected - Self.visibleDays + 1 }
+        return min(max(start, 0), last)
+    }
+
+    private func accessibleDay(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US")
+        format.timeZone = model.forecast?.timeZone ?? .current
+        format.dateFormat = "EEEE d MMMM"
+        return format.string(from: date)
     }
 
     private func pillLabel(_ date: Date) -> String {

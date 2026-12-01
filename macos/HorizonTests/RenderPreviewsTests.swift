@@ -56,6 +56,10 @@ final class RenderPreviewsTests: XCTestCase {
         expanded.expanded = true
         _ = try render("card-expanded", model: expanded)
 
+        let lastDay = AppModel(preview: week(conditions), place: glasgow)
+        lastDay.selectedDay = 4
+        _ = try render("card-day5", model: lastDay)
+
         _ = try render("card-welcome", model: AppModel(preview: nil, place: nil))
 
         let locating = AppModel(preview: nil, place: nil)
