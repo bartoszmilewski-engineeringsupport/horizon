@@ -724,3 +724,32 @@ The general lesson, which cost three rounds: "make it match the system" and
 "make it look right here" are different instructions, and when they disagree
 the second one wins. Measuring settled what the pixels were. It could not
 settle what they should have been.
+
+## 2026-12-01 — A macOS port again, on Open-Meteo, after the App Store rejection
+Version 1.0 (2) of the lost Mac app was rejected on 8 Oct 2026: "Use My
+Location" did nothing on the reviewer's Mac (2.1a), and WeatherKit attribution
+was not shown (5.2.5). With no source left, the fix is a new SwiftUI app in
+`macos/`, written from SPEC.md like the other two ports.
+- **Open-Meteo, not WeatherKit.** The same sky as Linux and Windows, no key, and
+  5.2.5 no longer applies. Attribution to Open-Meteo (CC BY 4.0) is in the week
+  view, Settings and the menu. Open-Meteo's free tier is non-commercial: fine for
+  a free app, a commercial plan if Horizon is ever sold.
+- **Location is never silent.** Sandbox location entitlement and both usage
+  strings, one long-lived `CLLocationManager`, a deadline on every wait, and a
+  message with a way out for every failure. Reverse geocoding goes to Apple's
+  `CLGeocoder` rather than Nominatim: no extra third party in the privacy policy.
+- **A plain floating window plus a menu bar item**, macOS 15 for
+  `.windowStyle(.plain)` and `WindowDragGesture`. Desktop pinning, widgets and
+  the briefing wait for a later version.
+- **The weather in the dome is a Metal shader**, not drawn shapes. Ellipse
+  clouds and line rain looked cheap; domain-warped noise lit from the sun's side
+  gives clouds with bright tops and shaded bellies, and rain, snow, fog,
+  lightning and stars are functions of pixel and clock, so there is no particle
+  state. Conditions are a set of numbers (coverage, darkness, rain...) that
+  blend, so a cross-fade thins the cloud instead of swapping pictures. Meshy
+  (3D) was considered and rejected: meshes read as foam, and a widget should not
+  run a 3D scene.
+- **Consensus tie-break.** When the wet conditions tie, the more serious one
+  wins (storm, snow, rain, fog). Windows takes whichever came first; a tie
+  between majority-wet conditions needs at least four wet votes out of five
+  split two and two, which is rare enough to leave the ports as they are.

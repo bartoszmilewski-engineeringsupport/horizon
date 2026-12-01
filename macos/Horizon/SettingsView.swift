@@ -1,0 +1,146 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var query = ""
+    @State private var results: [Place] = []
+    @State private var searching = false
+    @State private var searchError: String?
+
+    var body: some View {
+        Form {
+            Section("Place") {
+                LabeledContent("Showing") {
+                    Text(model.place.map { model.usesSystemLocation ? "\($0.name) (your location)" : $0.name }
+                         ?? "No place chosen")
+                }
+
+                HStack {
+                    Button {
+                        Task { await model.useMyLocation() }
+                    } label: {
+                        Label("Use My Location", systemImage: "location.fill")
+                    }
+                    .disabled(model.locating)
+                    if model.locating {
+                        ProgressView().controlSize(.small)
+                        Text("Finding your location…").foregroundStyle(.secondary)
+                    }
+                }
+
+                if let error = model.locationError {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(error.errorDescription ?? "")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            if error.opensSettings {
+                                Button("Open Location Settings") { LocationProvider.openLocationSettings() }
+                            }
+                            Button("Dismiss") { model.dismissLocationError() }
+                        }
+                    }
+                }
+
+                TextField("Search for a city", text: $query)
+                    .onSubmit { Task { await search() } }
+                    .task(id: query) {
+                        // Type-ahead, debounced.
+                        try? await Task.sleep(for: .milliseconds(350))
+                        guard !Task.isCancelled else { return }
+                        await search()
+                    }
+                if searching {
+                    ProgressView().controlSize(.small)
+                } else if let searchError {
+                    Text(searchError).foregroundStyle(.secondary)
+                }
+                ForEach(results) { place in
+                    Button {
+                        model.choose(place)
+                        query = ""
+                        results = []
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(place.name)
+                            if !place.detail.isEmpty {
+                                Text(place.detail).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if !model.config.places.isEmpty {
+                Section("Saved places") {
+                    ForEach(model.config.places) { place in
+                        HStack {
+                            Button(place.name) { model.choose(place) }
+                                .buttonStyle(.plain)
+                            if !place.detail.isEmpty {
+                                Text(place.detail).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button {
+                                model.forget(place)
+                            } label: {
+                                Image(systemName: "minus.circle")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Remove \(place.name)")
+                        }
+                    }
+                }
+            }
+
+            Section("Appearance") {
+                Picker("Units", selection: Binding(get: { model.units }, set: { model.setUnits($0) })) {
+                    Text("Celsius").tag("C")
+                    Text("Fahrenheit").tag("F")
+                }
+                Picker("Theme", selection: Binding(get: { model.theme }, set: { model.setTheme($0) })) {
+                    Text("Follow System").tag("system")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+            }
+
+            Section("About") {
+                LabeledContent("Version", value: Self.version)
+                Link("Weather data by Open-Meteo.com (CC BY 4.0)",
+                     destination: URL(string: "https://open-meteo.com/")!)
+                Link("Privacy Policy",
+                     destination: URL(string: "https://bartoszmilewski-engineeringsupport.github.io/horizon/privacy/")!)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 420, height: 520)
+    }
+
+    private func search() async {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard text.count >= 2 else {
+            results = []
+            searchError = nil
+            return
+        }
+        searching = true
+        defer { searching = false }
+        do {
+            results = try await WeatherService.searchPlaces(text)
+            searchError = results.isEmpty ? "No places match \u{201C}\(text)\u{201D}." : nil
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
+        } catch {
+            searchError = "Places could not be searched. Check the connection."
+        }
+    }
+
+    private static var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(short) (\(build))"
+    }
+}

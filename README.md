@@ -22,6 +22,8 @@ horizon/
   windows/    WPF on .NET 8 — working, with the system dashboard, an accent
               that follows the desktop, 61 tests and an installer.
               See windows/README.md
+  macos/      SwiftUI, for the Mac App Store — rebuilt after the lost 1.0 was
+              rejected. See macos/README.md and macos/APP-REVIEW.md
   docs/       previews, decisions, reference stills
   PARITY.md   what Linux needs so the two ports stay one product — read this
               first if you are picking the Linux app back up

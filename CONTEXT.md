@@ -2,7 +2,7 @@
 
 ## What this is
 A hobby cross-platform rebuild of Horizon, the macOS weather widget, for
-Ubuntu/Debian and Windows.
+Ubuntu/Debian, Windows and, again, macOS.
 
 ## Why it is being rebuilt
 The original was written on a Mac that has since been returned. No source
@@ -17,6 +17,10 @@ documentation only (1 commit, no code). Everything here is written from scratch.
   the redesigned settings and an accent colour that follows the desktop.
   `PARITY.md` is the catch-up list for Linux, and **Linux is the next piece of
   work**.
+
+- **macOS**: SwiftUI, macOS 15+, App Store. **Rebuilt 2026-12-01** in `macos/`
+  after Apple rejected the lost 1.0; uses Open-Meteo, not WeatherKit. What to
+  send Apple is in `macos/APP-REVIEW.md`.
 
 ## Where to start on Linux
 `PARITY.md`, end to end. It is the whole catch-up list with file and function
