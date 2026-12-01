@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
@@ -95,6 +96,19 @@ struct SettingsView: View {
             }
 
             Section {
+                Toggle("Open at Login", isOn: Binding(get: { model.opensAtLogin },
+                                                      set: { model.setOpensAtLogin($0) }))
+                if model.loginStatus == .requiresApproval {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("macOS needs your approval before Horizon can open at login.")
+                            .foregroundStyle(.secondary)
+                        Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                }
+                if let error = model.loginError {
+                    Text(error).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Toggle("Show in Dock", isOn: Binding(get: { model.showInDock },
                                                      set: { model.setShowInDock($0) }))
             } header: {
@@ -141,6 +155,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { model.refreshLoginStatus() }
         .frame(width: 420, height: 520)
     }
 

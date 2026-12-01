@@ -1,6 +1,7 @@
 import AppKit
 import CoreLocation
 import Observation
+import ServiceManagement
 import os
 
 let log = Logger(subsystem: "com.bartoszmilewski.Horizon", category: "app")
@@ -20,6 +21,11 @@ final class AppModel {
     /// when it fails the card says why and what to do.
     private(set) var locating = false
     private(set) var locationError: LocationProvider.LocationError?
+
+    /// Whether Horizon opens at login. Not kept in config.json: macOS holds
+    /// the answer, and the user can change it in System Settings at any time.
+    private(set) var loginStatus: SMAppService.Status = SMAppService.mainApp.status
+    private(set) var loginError: String?
 
     var selectedDay = 0
     var expanded = false
@@ -106,10 +112,21 @@ final class AppModel {
             } catch is CancellationError {
             } catch {
                 guard !Task.isCancelled else { return }
+                log.error("weather: \(place.name, privacy: .private) (\(place.latitude, privacy: .private), \(place.longitude, privacy: .private)) failed: \(String(describing: error), privacy: .public)")
                 weatherError = forecast == nil
-                    ? "The weather could not be loaded. Check the connection and try Refresh."
+                    ? "The weather could not be loaded. Trying again in a minute…"
                     : nil
+                // Do not leave an empty card waiting for the 15-minute timer.
+                if forecast == nil { retrySoon() }
             }
+        }
+    }
+
+    private func retrySoon() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            guard let self, self.forecast == nil, self.place != nil else { return }
+            self.refresh()
         }
     }
 
@@ -192,6 +209,30 @@ final class AppModel {
         // Changing the policy deactivates the app and can send its windows
         // behind others; bring Horizon back to the front.
         DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
+    }
+
+    var opensAtLogin: Bool { loginStatus == .enabled || loginStatus == .requiresApproval }
+
+    func setOpensAtLogin(_ on: Bool) {
+        loginError = nil
+        do {
+            if on {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            loginError = on
+                ? "Horizon could not be added to the login items: \(error.localizedDescription)"
+                : "Horizon could not be removed from the login items: \(error.localizedDescription)"
+            log.error("login item: \(error.localizedDescription, privacy: .public)")
+        }
+        refreshLoginStatus()
+    }
+
+    /// Read again whenever Settings opens, in case it was changed in System Settings.
+    func refreshLoginStatus() {
+        loginStatus = SMAppService.mainApp.status
     }
 
     static func applyDockPolicy(_ show: Bool) {

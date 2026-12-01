@@ -100,42 +100,40 @@ enum WeatherService {
         return sorted.count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
     }
 
-    private struct ModelNow: Decodable {
-        struct Current: Decodable {
-            let temperature_2m: Double?
-            let weather_code: Int?
-            let cloud_cover: Double?
-            let precipitation: Double?
-        }
-        let current: Current
-    }
-
+    /// The five models in one request. `current` would collapse to a single
+    /// model, so this asks for the current 15-minute slot instead, where
+    /// Open-Meteo suffixes every field with its model: one request where there
+    /// used to be five at once, which tripped Open-Meteo's limit on concurrent
+    /// requests ("Too many concurrent requests", HTTP 429).
     private static func consensusNow(latitude: Double, longitude: Double)
         async -> (temperature: Double, condition: String, precipitation: Double)? {
-        let answers = await withTaskGroup(of: ModelNow.Current?.self) { group in
-            for model in consensusModels {
-                group.addTask {
-                    let reply: ModelNow? = try? await get(forecastURL, [
-                        "latitude": String(latitude), "longitude": String(longitude),
-                        "current": "temperature_2m,weather_code,cloud_cover,precipitation",
-                        "models": model, "timezone": "auto",
-                    ])
-                    guard let current = reply?.current, current.cloud_cover != nil,
-                          current.temperature_2m != nil else { return nil }
-                    return current
-                }
-            }
-            var collected: [ModelNow.Current] = []
-            for await answer in group { if let answer { collected.append(answer) } }
-            return collected
+        guard let data = try? await getData(forecastURL, [
+            "latitude": String(latitude), "longitude": String(longitude),
+            "minutely_15": "temperature_2m,weather_code,cloud_cover,precipitation",
+            "models": consensusModels.joined(separator: ","),
+            "forecast_minutely_15": "1", "timezone": "auto",
+        ]), let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let slot = root["minutely_15"] as? [String: Any] else { return nil }
+
+        func first(_ field: String, _ model: String) -> Double? {
+            ((slot["\(field)_\(model)"] as? [Any])?.first as? NSNumber)?.doubleValue
         }
-        guard !answers.isEmpty else { return nil }
-        let cloud = median(answers.compactMap(\.cloud_cover))
-        let rain = median(answers.map { $0.precipitation ?? 0 })
-        let temperature = median(answers.compactMap(\.temperature_2m))
-        let condition = conditionFrom(codes: answers.map { $0.weather_code ?? 3 },
-                                      cloudCover: cloud, precipitation: rain)
-        return (temperature, condition, rain)
+        var temperatures: [Double] = [], clouds: [Double] = [], rain: [Double] = [], codes: [Int] = []
+        for model in consensusModels {
+            // A model with no data for this point is left out of the vote.
+            guard let temperature = first("temperature_2m", model),
+                  let cloud = first("cloud_cover", model) else { continue }
+            temperatures.append(temperature)
+            clouds.append(cloud)
+            rain.append(first("precipitation", model) ?? 0)
+            codes.append(Int(first("weather_code", model) ?? 3))
+        }
+        guard !temperatures.isEmpty else { return nil }
+        let cloud = median(clouds)
+        let precipitation = median(rain)
+        return (median(temperatures),
+                conditionFrom(codes: codes, cloudCover: cloud, precipitation: precipitation),
+                precipitation)
     }
 
     // MARK: Forecast
@@ -163,7 +161,6 @@ enum WeatherService {
     }
 
     static func forecast(latitude: Double, longitude: Double) async throws -> Forecast {
-        async let consensus = consensusNow(latitude: latitude, longitude: longitude)
         let reply: ForecastReply = try await get(forecastURL, [
             "latitude": String(latitude), "longitude": String(longitude),
             "current": "temperature_2m,weather_code,apparent_temperature,relative_humidity_2m,wind_speed_10m",
@@ -204,7 +201,8 @@ enum WeatherService {
         var currentCondition = condition(forCode: reply.current.weather_code ?? 3)
         // Only the reading anybody checks against the window goes to a vote;
         // the daily rows stay with the model Open-Meteo picks for the place.
-        if let agreed = await consensus {
+        // Asked after the forecast, not alongside it, to stay one request at a time.
+        if let agreed = await consensusNow(latitude: latitude, longitude: longitude) {
             currentC = agreed.temperature
             currentCondition = agreed.condition
         }
@@ -244,14 +242,41 @@ enum WeatherService {
     // MARK: Requests
 
     private static func get<T: Decodable>(_ base: URL, _ parameters: [String: String]) async throws -> T {
+        try JSONDecoder().decode(T.self, from: await getData(base, parameters))
+    }
+
+    /// GET with retries: Open-Meteo answers 429 when one address has too many
+    /// requests running, and a moment later it answers normally.
+    private static func getData(_ base: URL, _ parameters: [String: String]) async throws -> Data {
         var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
         components.queryItems = parameters.sorted { $0.key < $1.key }
             .map { URLQueryItem(name: $0.key, value: $0.value) }
-        let (data, response) = try await session.data(from: components.url!)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw WeatherError.badResponse
+        let url = components.url!
+
+        var delay = 1.0
+        for attempt in 1...4 {
+            let data: Data, response: URLResponse
+            do {
+                (data, response) = try await session.data(from: url)
+            } catch let error as URLError where attempt < 4 && Self.retryable(error) {
+                try await Task.sleep(for: .seconds(delay))
+                delay *= 2
+                continue
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            if (200..<300).contains(status) { return data }
+            let body = String(data: data.prefix(200), encoding: .utf8) ?? ""
+            log.error("http \(status, privacy: .public), attempt \(attempt, privacy: .public): \(body, privacy: .public)")
+            guard attempt < 4, status == 429 || status >= 500 else { throw WeatherError.badResponse }
+            let asked = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init)
+            try await Task.sleep(for: .seconds(min(asked ?? delay, 8)))
+            delay *= 2
         }
-        return try JSONDecoder().decode(T.self, from: data)
+        throw WeatherError.badResponse
+    }
+
+    private static func retryable(_ error: URLError) -> Bool {
+        [.timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed].contains(error.code)
     }
 }
 
