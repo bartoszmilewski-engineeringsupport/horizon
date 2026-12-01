@@ -82,8 +82,9 @@ public static class WeatherService
     /// sunny one. Every model here covers the whole planet, so the same
     /// consensus works from Glasgow to Tasmania.
     ///
-    /// The `models=` parameter suffixes hourly fields per model but collapses
-    /// `current` to one of them, so these go out as separate requests.
+    /// The `models=` parameter collapses `current` to one of them, but it
+    /// suffixes 15-minute and hourly fields per model, so all five come back
+    /// in one request for the current 15-minute slot.
     /// </summary>
     private static readonly string[] ConsensusModels =
     [
@@ -109,31 +110,65 @@ public static class WeatherService
     public static async Task<Consensus?> ConsensusNowAsync(double latitude, double longitude,
         CancellationToken token = default)
     {
-        IEnumerable<Task<(double Temperature, int Code, double Cloud, double Rain)?>> requests =
-            ConsensusModels.Select(model => ModelNowAsync(latitude, longitude, model, token));
-
-        (double Temperature, int Code, double Cloud, double Rain)?[] answers;
+        // One request for all five models. `current` would collapse to a single
+        // model, so this asks for the current 15-minute slot, where Open-Meteo
+        // suffixes every field with its model. Five requests at once tripped
+        // Open-Meteo's limit on concurrent requests (HTTP 429).
+        JsonDocument document;
         try
         {
-            answers = await Task.WhenAll(requests).ConfigureAwait(false);
+            document = await GetJsonAsync(ForecastUrl, new Dictionary<string, string>
+            {
+                ["latitude"] = latitude.ToString(CultureInfo.InvariantCulture),
+                ["longitude"] = longitude.ToString(CultureInfo.InvariantCulture),
+                ["minutely_15"] = "temperature_2m,weather_code,cloud_cover,precipitation",
+                ["models"] = string.Join(",", ConsensusModels),
+                ["forecast_minutely_15"] = "1",
+                ["timezone"] = "auto",
+            }, token).ConfigureAwait(false);
         }
-        catch (Exception error) when (error is not OperationCanceledException)
+        catch (Exception error) when (error is not OperationCanceledException
+                                      || !token.IsCancellationRequested)
         {
+            // The vote is a refinement; without it the card keeps the single model.
+            Debug.WriteLine($"horizon: consensus request failed: {error.Message}");
             return null;
         }
 
-        var got = answers.Where(answer => answer is not null)
-            .Select(answer => answer!.Value).ToList();
-        if (got.Count == 0) return null;
+        using (document)
+        {
+            if (!document.RootElement.TryGetProperty("minutely_15", out JsonElement slot))
+                return null;
 
-        double cloud = Median(got.Select(answer => answer.Cloud));
-        double rain = Median(got.Select(answer => answer.Rain));
-        double temperature = Median(got.Select(answer => answer.Temperature));
+            var got = new List<(double Temperature, int Code, double Cloud, double Rain)>();
+            foreach (string model in ConsensusModels)
+            {
+                // A model with no data for this point is left out of the vote.
+                double temperature = FirstNumber(slot, $"temperature_2m_{model}");
+                double cloud = FirstNumber(slot, $"cloud_cover_{model}");
+                if (double.IsNaN(temperature) || double.IsNaN(cloud)) continue;
+                double code = FirstNumber(slot, $"weather_code_{model}");
+                double rain = FirstNumber(slot, $"precipitation_{model}");
+                got.Add((temperature, double.IsNaN(code) ? 3 : (int)code, cloud,
+                    double.IsNaN(rain) ? 0 : rain));
+            }
+            if (got.Count == 0) return null;
 
-        string condition = ConditionFrom(
-            got.Select(answer => answer.Code).ToList(), cloud, rain);
-        return new Consensus(temperature, condition, cloud, rain, got.Count);
+            double cloudCover = Median(got.Select(answer => answer.Cloud));
+            double precipitation = Median(got.Select(answer => answer.Rain));
+            double temperatureC = Median(got.Select(answer => answer.Temperature));
+            string condition = ConditionFrom(
+                got.Select(answer => answer.Code).ToList(), cloudCover, precipitation);
+            return new Consensus(temperatureC, condition, cloudCover, precipitation, got.Count);
+        }
     }
+
+    /// <summary>The first value of a column, or NaN if it is missing or null.</summary>
+    private static double FirstNumber(JsonElement node, string key) =>
+        node.TryGetProperty(key, out JsonElement column)
+        && column.ValueKind == JsonValueKind.Array && column.GetArrayLength() > 0
+        && column[0].ValueKind == JsonValueKind.Number
+            ? column[0].GetDouble() : double.NaN;
 
     /// <summary>
     /// The rule the consensus applies, on its own so it can be tested without
@@ -157,39 +192,6 @@ public static class WeatherService
 
         if (precipitation >= 0.1) return "rain";
         return cloudCover < 20 ? "sunny" : cloudCover < 60 ? "partly" : "cloudy";
-    }
-
-    private static async Task<(double Temperature, int Code, double Cloud, double Rain)?>
-        ModelNowAsync(double latitude, double longitude, string model, CancellationToken token)
-    {
-        try
-        {
-            using JsonDocument document = await GetJsonAsync(ForecastUrl,
-                new Dictionary<string, string>
-                {
-                    ["latitude"] = latitude.ToString(CultureInfo.InvariantCulture),
-                    ["longitude"] = longitude.ToString(CultureInfo.InvariantCulture),
-                    ["current"] = "temperature_2m,weather_code,cloud_cover,precipitation",
-                    ["models"] = model,
-                    ["timezone"] = "auto",
-                }, token).ConfigureAwait(false);
-
-            JsonElement current = document.RootElement.GetProperty("current");
-            if (current.TryGetProperty("cloud_cover", out JsonElement cloud) &&
-                cloud.ValueKind == JsonValueKind.Number)
-            {
-                return (Number(current, "temperature_2m", double.NaN),
-                    (int)Number(current, "weather_code", 3),
-                    cloud.GetDouble(),
-                    Number(current, "precipitation", 0));
-            }
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            // A model with no data for this point, or a bad minute at the API.
-            Debug.WriteLine($"horizon: {model} did not answer: {error.Message}");
-        }
-        return null;
     }
 
     /// <summary>The middle value, or the mean of the middle two.</summary>
@@ -218,18 +220,56 @@ public static class WeatherService
 
     // -- requests ----------------------------------------------------------
 
+    private const int MaxAttempts = 4;
+
+    /// <summary>
+    /// GET with retries. Open-Meteo answers 429 when one address has too many
+    /// requests running and normally a moment later, so a refused request is
+    /// tried again after 1, 2 and 4 seconds (or the Retry-After it sends).
+    /// </summary>
     private static async Task<JsonDocument> GetJsonAsync(string url,
         IEnumerable<KeyValuePair<string, string>> parameters, CancellationToken token)
     {
         string query = string.Join("&", parameters.Select(pair =>
             $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}"));
-        using HttpResponseMessage response =
-            await Http.GetAsync($"{url}?{query}", token).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        await using Stream body = await response.Content.ReadAsStreamAsync(token)
-            .ConfigureAwait(false);
-        return await JsonDocument.ParseAsync(body, cancellationToken: token)
-            .ConfigureAwait(false);
+        TimeSpan delay = TimeSpan.FromSeconds(1);
+
+        for (int attempt = 1; ; attempt++)
+        {
+            HttpResponseMessage response;
+            try
+            {
+                response = await Http.GetAsync($"{url}?{query}", token).ConfigureAwait(false);
+            }
+            catch (Exception error) when (attempt < MaxAttempts && !token.IsCancellationRequested
+                                          && error is HttpRequestException or TaskCanceledException)
+            {
+                // A dropped connection or a timeout, not the caller cancelling.
+                await Task.Delay(delay, token).ConfigureAwait(false);
+                delay *= 2;
+                continue;
+            }
+
+            using (response)
+            {
+                int status = (int)response.StatusCode;
+                if ((status == 429 || status >= 500) && attempt < MaxAttempts)
+                {
+                    TimeSpan wait = response.Headers.RetryAfter?.Delta ?? delay;
+                    if (wait > TimeSpan.FromSeconds(8)) wait = TimeSpan.FromSeconds(8);
+                    Debug.WriteLine($"horizon: HTTP {status}, attempt {attempt}, retrying in {wait.TotalSeconds}s");
+                    await Task.Delay(wait, token).ConfigureAwait(false);
+                    delay *= 2;
+                    continue;
+                }
+
+                response.EnsureSuccessStatusCode();
+                await using Stream body = await response.Content.ReadAsStreamAsync(token)
+                    .ConfigureAwait(false);
+                return await JsonDocument.ParseAsync(body, cancellationToken: token)
+                    .ConfigureAwait(false);
+            }
+        }
     }
 
     public static async Task<Place> GeocodeAsync(string city, CancellationToken token = default)
