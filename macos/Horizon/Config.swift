@@ -12,6 +12,12 @@ struct Config {
     var theme = "system"
     var useSystemLocation = false
     var places: [Place] = []
+    /// Whether Horizon has a Dock icon; the menu bar item is always there.
+    var showInDock = true
+    /// Top-left corner of the card, in screen points (AppKit, origin bottom-left).
+    var position: CGPoint?
+    /// 0 clear glass to 1 full frost: drives the blur and the milkiness together.
+    var glass = 1.0
 
     private var extra: [String: Any] = [:]
 
@@ -43,6 +49,11 @@ struct Config {
             config.theme = theme
         }
         config.useSystemLocation = root["use_system_location"] as? Bool ?? false
+        config.showInDock = root["show_in_dock"] as? Bool ?? true
+        if let glass = (root["glass"] as? NSNumber)?.doubleValue { config.glass = min(max(glass, 0), 1) }
+        if let point = root["position"] as? [NSNumber], point.count == 2 {
+            config.position = CGPoint(x: point[0].doubleValue, y: point[1].doubleValue)
+        }
         if let places = root["places"] as? [[String: Any]] {
             config.places = places.compactMap { node in
                 guard let name = node["name"] as? String,
@@ -67,6 +78,11 @@ struct Config {
         set("units", units)
         set("theme", theme)
         set("use_system_location", useSystemLocation)
+        set("show_in_dock", showInDock)
+        set("glass", glass)
+        // Older builds read only the blur sigma (shared/SPEC.md), so keep it in step.
+        set("blur", Tokens.shared.blurSigma * glass)
+        set("position", position.map { [Double($0.x), Double($0.y)] })
         set("places", places.map {
             ["name": $0.name, "detail": $0.detail, "latitude": $0.latitude, "longitude": $0.longitude] as [String: Any]
         })

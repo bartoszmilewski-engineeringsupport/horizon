@@ -9,6 +9,8 @@ let log = Logger(subsystem: "com.bartoszmilewski.Horizon", category: "app")
 @MainActor
 @Observable
 final class AppModel {
+    static let shared = AppModel()
+
     private(set) var config = Config.load()
     private(set) var forecast: Forecast?
     private(set) var loading = false
@@ -30,6 +32,9 @@ final class AppModel {
     var units: String { config.units }
     var theme: String { config.theme }
     var usesSystemLocation: Bool { config.useSystemLocation }
+    var showInDock: Bool { config.showInDock }
+    var glass: Double { config.glass }
+    var savedPosition: CGPoint? { config.position }
 
     init() {
         // Refresh every 15 minutes (shared/SPEC.md); a failure leaves the last reading up.
@@ -62,6 +67,19 @@ final class AppModel {
         config.longitude = place?.longitude
         config.units = units
         self.forecast = forecast
+    }
+
+    /// A made-up week, shown but never saved, for scripted window checks.
+    func showDemoWeekIfEmpty() {
+        guard forecast == nil else { return }
+        let start = Calendar.current.startOfDay(for: Date())
+        let days = (0..<7).map { index in
+            Day(date: start.addingTimeInterval(Double(index) * 86_400),
+                condition: ["partly", "rain", "cloudy", "sunny", "storm", "snow", "fog"][index],
+                highC: 14 - Double(index), lowC: 6, rainChance: 20, sunrise: nil, sunset: nil)
+        }
+        forecast = Forecast(currentC: 13, currentCondition: "partly", feelsLikeC: 12, humidity: 70,
+                            windKmh: 10, days: days, timeZone: .current, fetched: Date())
     }
 
     func previewLocationState(locating: Bool, error: LocationProvider.LocationError?) {
@@ -154,5 +172,29 @@ final class AppModel {
     func setTheme(_ theme: String) {
         config.theme = theme
         config.save()
+    }
+
+    /// Live while the slider moves; written to disk when it is let go.
+    func setGlass(_ value: Double, save: Bool) {
+        config.glass = min(max(value, 0), 1)
+        if save { config.save() }
+    }
+
+    func savePosition(_ topLeft: CGPoint) {
+        config.position = topLeft
+        config.save()
+    }
+
+    func setShowInDock(_ show: Bool) {
+        config.showInDock = show
+        config.save()
+        Self.applyDockPolicy(show)
+        // Changing the policy deactivates the app and can send its windows
+        // behind others; bring Horizon back to the front.
+        DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
+    }
+
+    static func applyDockPolicy(_ show: Bool) {
+        NSApp.setActivationPolicy(show ? .regular : .accessory)
     }
 }

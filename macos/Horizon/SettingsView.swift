@@ -94,7 +94,33 @@ struct SettingsView: View {
                 }
             }
 
+            Section {
+                Toggle("Show in Dock", isOn: Binding(get: { model.showInDock },
+                                                     set: { model.setShowInDock($0) }))
+            } header: {
+                Text("General")
+            } footer: {
+                Text("Horizon stays in the menu bar either way.")
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Appearance") {
+                LabeledContent("Frosted glass") {
+                    HStack(spacing: 8) {
+                        Image(systemName: "circle.dotted").foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Slider(value: Binding(get: { model.glass },
+                                              set: { model.setGlass($0, save: false) }),
+                               in: 0...1) { editing in
+                            if !editing { model.setGlass(model.glass, save: true) }
+                        }
+                        .accessibilityLabel("Frosted glass")
+                        .accessibilityValue("\(Int(model.glass * 100)) percent")
+                        Image(systemName: "circle.fill").foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(width: 200)
+                }
                 Picker("Units", selection: Binding(get: { model.units }, set: { model.setUnits($0) })) {
                     Text("Celsius").tag("C")
                     Text("Fahrenheit").tag("F")

@@ -1,26 +1,38 @@
 import SwiftUI
 
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Before any window shows, so a hidden Dock icon never flashes up.
+        var showInDock = Config.load().showInDock
+        #if DEBUG
+        // For checking from a script without touching the saved settings.
+        if UserDefaults.standard.object(forKey: "HorizonShowInDock") != nil {
+            showInDock = UserDefaults.standard.bool(forKey: "HorizonShowInDock")
+        }
+        #endif
+        AppModel.applyDockPolicy(showInDock)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        MainActor.assumeIsolated { CardWindow.shared.show(model: AppModel.shared) }
+    }
+
+    /// Clicking the Dock icon brings the card back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        MainActor.assumeIsolated { CardWindow.shared.show(model: AppModel.shared) }
+        return true
+    }
+
+    /// Hiding the card is not quitting; only Quit in the menu ends the app.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
 @main
 struct HorizonApp: App {
-    @State private var model = AppModel()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var model = AppModel.shared
 
     var body: some Scene {
-        Window("Horizon", id: "card") {
-            CardView()
-                .environment(model)
-                .preferredColorScheme(colorScheme)
-        }
-        .windowStyle(.plain)
-        .windowResizability(.contentSize)
-        .defaultPosition(.topTrailing)
-        .commands {
-            CommandGroup(replacing: .newItem) {}
-            CommandGroup(after: .appInfo) {
-                Button("Refresh") { model.refresh() }
-                    .keyboardShortcut("r")
-            }
-        }
-
         MenuBarExtra {
             MenuContent()
                 .environment(model)
@@ -32,6 +44,19 @@ struct HorizonApp: App {
             SettingsView()
                 .environment(model)
                 .preferredColorScheme(colorScheme)
+        }
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) {
+                Button("Refresh") { model.refresh() }
+                    .keyboardShortcut("r")
+            }
+            CommandGroup(replacing: .windowList) {
+                Button(CardWindow.shared.isVisible ? "Hide Card" : "Show Card") {
+                    CardWindow.shared.toggle(model: model)
+                }
+                .keyboardShortcut("0")
+            }
         }
     }
 
@@ -72,17 +97,14 @@ struct MenuBarLabel: View {
 
 struct MenuContent: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Button("Show Card") {
-            openWindow(id: "card")
-            NSApp.activate(ignoringOtherApps: true)
+        Button(CardWindow.shared.isVisible ? "Hide Card" : "Show Card") {
+            CardWindow.shared.toggle(model: model)
         }
         Button(model.locating ? "Finding Your Location…" : "Use My Location") {
-            openWindow(id: "card")
-            NSApp.activate(ignoringOtherApps: true)
+            CardWindow.shared.show(model: model)
             Task { await model.useMyLocation() }
         }
         .disabled(model.locating)

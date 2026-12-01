@@ -5,8 +5,8 @@ import SwiftUI
 struct CardView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.cardWindow) private var cardWindow
 
     private let tokens = Tokens.shared
     @State private var stripOffset = 0
@@ -17,7 +17,7 @@ struct CardView: View {
     var body: some View {
         let height = tokens.cardHeight + (model.expanded && model.forecast != nil ? weekHeight : 0)
         ZStack(alignment: .top) {
-            SkyView(look: look, dark: dark)
+            SkyView(look: look, dark: dark, glass: model.glass)
                 .frame(width: tokens.cardWidth, height: height)
 
             VStack(spacing: 0) {
@@ -39,10 +39,53 @@ struct CardView: View {
         .frame(width: tokens.cardWidth, height: height, alignment: .top)
         .background(palette.cardBackground.color)
         .clipShape(RoundedRectangle(cornerRadius: tokens.radius, style: .continuous))
-        .animation(reduceMotion ? nil : .easeOut(duration: tokens.expandMs / 1000), value: model.expanded)
         .animation(.easeOut(duration: 0.2), value: model.locating)
         .animation(.easeOut(duration: 0.2), value: model.locationError?.errorDescription)
         .foregroundStyle(palette.ink.color)
+        #if DEBUG
+        // For checking the window from a script: -HorizonDemoToggle YES opens
+        // and folds the week every two seconds, ten times.
+        .task {
+            guard UserDefaults.standard.bool(forKey: "HorizonDemoToggle") else { return }
+            model.showDemoWeekIfEmpty()
+            for _ in 0..<10 {
+                try? await Task.sleep(for: .seconds(2))
+                toggleWeek()
+            }
+        }
+        #endif
+        .onChange(of: model.forecast == nil) { _, gone in
+            // A new place starts folded; the window follows at once.
+            if gone {
+                model.expanded = false
+                cardWindow?.setHeight(tokens.cardHeight)
+                cardWindow?.refreshShadow()
+            }
+        }
+    }
+
+    /// Open or fold the week with the window's top edge held still: the
+    /// window grows before the card does and shrinks after it has finished.
+    private func toggleWeek() {
+        guard model.forecast != nil else { return }
+        let motion: Animation? = reduceMotion ? nil : .easeInOut(duration: tokens.expandMs / 1000)
+        if !model.expanded {
+            cardWindow?.setHeight(tokens.cardHeight + weekHeight)
+            cardWindow?.keepOnScreen()
+            withAnimation(motion) {
+                model.expanded = true
+            } completion: {
+                cardWindow?.refreshShadow()
+            }
+        } else {
+            withAnimation(motion) {
+                model.expanded = false
+            } completion: {
+                // Unless it was opened again while folding.
+                if !model.expanded { cardWindow?.setHeight(tokens.cardHeight) }
+                cardWindow?.refreshShadow()
+            }
+        }
     }
 
     // MARK: What is on show
@@ -82,7 +125,7 @@ struct CardView: View {
                 .contentShape(Rectangle())
                 .gesture(WindowDragGesture())
                 .onTapGesture {
-                    if model.forecast != nil { model.expanded.toggle() }
+                    toggleWeek()
                 }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(model.expanded ? "Hide the 7-day forecast" : "Show the 7-day forecast")
@@ -181,7 +224,7 @@ struct CardView: View {
             .disabled(model.locating)
 
             Button {
-                openSettings()
+                openHorizonSettings()
             } label: {
                 Label("Search for a City…", systemImage: "magnifyingglass")
                     .frame(maxWidth: .infinity)
@@ -382,7 +425,7 @@ struct CardView: View {
                         }
                         Button("Find City…") {
                             model.dismissLocationError()
-                            openSettings()
+                            openHorizonSettings()
                         }
                         Spacer()
                         Button("OK") { model.dismissLocationError() }

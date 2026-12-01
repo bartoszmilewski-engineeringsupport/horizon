@@ -55,6 +55,10 @@ struct WeatherMix {
 struct SkyView: View {
     let look: SkyLook
     let dark: Bool
+    /// 0 clear glass to 1 full frost (the `glass` setting): scales the blur,
+    /// the milky fill and the seam highlight together, so clear glass leaves
+    /// no stray line behind.
+    var glass: Double = 1
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.stillFrames) private var stillFrames
@@ -88,7 +92,7 @@ struct SkyView: View {
                         Color.black.frame(height: tokens.glassLine)
                     }
                 dome(colors: colors, weather: weather, rise: rise, clock: clock)
-                    .blur(radius: tokens.blurSigma)
+                    .blur(radius: tokens.blurSigma * glass)
                     .mask(alignment: .top) {
                         VStack(spacing: 0) {
                             Color.clear.frame(height: tokens.glassLine)
@@ -206,12 +210,12 @@ struct SkyView: View {
         let feather = min(0.35 * (tokens.cardHeight - top) / band, 1)
         context.fill(Path(CGRect(x: 0, y: top, width: size.width, height: band)), with: .linearGradient(
             Gradient(stops: [
-                .init(color: palette.glassFill.alpha(scaledBy: 0.55).color, location: 0),
-                .init(color: palette.glassFill.color, location: feather),
-                .init(color: palette.glassFill.color, location: 1),
+                .init(color: palette.glassFill.alpha(scaledBy: 0.55 * glass).color, location: 0),
+                .init(color: palette.glassFill.alpha(scaledBy: glass).color, location: feather),
+                .init(color: palette.glassFill.alpha(scaledBy: glass).color, location: 1),
             ]),
             startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: size.height)))
         context.fill(Path(CGRect(x: 0, y: top, width: size.width, height: 1)),
-                     with: .color(palette.glassHighlight.color))
+                     with: .color(palette.glassHighlight.alpha(scaledBy: glass).color))
     }
 }

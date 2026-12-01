@@ -6,7 +6,9 @@ exists and what to send Apple.
 
 ```
 Horizon/
-  HorizonApp.swift        scenes: the card window, the menu bar item, Settings
+  HorizonApp.swift        the menu bar item, Settings, and the app delegate
+  CardWindow.swift        the card's AppKit window: top edge fixed while the week
+                          opens and folds, position remembered, theme
   AppModel.swift          state shared by all three; refresh every 15 minutes
   LocationProvider.swift  Use My Location: permission, fix, deadlines, messages
   WeatherService.swift    Open-Meteo forecast, the five-model reading, place search
@@ -49,5 +51,5 @@ shows each step.
 ## Not in this build yet
 
 Compared with the lost 1.0: widgets, desktop-level pinning, the morning
-briefing, a photo behind the glass, aurora, rain on the glass, card sizes and
-the glass slider. The Windows port is the reference for the last four.
+briefing, a photo behind the glass, aurora, rain on the glass and card sizes.
+The Windows port is the reference for the last three.

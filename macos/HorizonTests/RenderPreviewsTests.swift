@@ -60,6 +60,12 @@ final class RenderPreviewsTests: XCTestCase {
         lastDay.selectedDay = 4
         _ = try render("card-day5", model: lastDay)
 
+        for (name, glass) in [("clear", 0.0), ("half", 0.5)] {
+            let frosted = AppModel(preview: week(["rain"] + conditions), place: glasgow)
+            frosted.setGlass(glass, save: false)
+            _ = try render("card-glass-\(name)", model: frosted)
+        }
+
         _ = try render("card-welcome", model: AppModel(preview: nil, place: nil))
 
         let locating = AppModel(preview: nil, place: nil)
